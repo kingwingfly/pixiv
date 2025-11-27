@@ -14,10 +14,12 @@ dotenv = "0.15.0"
 futures = "0.3.31"
 serde = { version = "1.0.228", features = ["derive"] }
 url = "2.5.7"
+indicatif = { version = "0.18.3", optional = true }
 
 rsmpeg = { version = "0.18.0", features = ["ffmpeg8", "link_system_ffmpeg"], default-features = false, optional = true }
 zip = { version = "6.0.0", optional = true }
 
 [features]
-default = ["gif"]
+default = ["gif", "progress"]
+progress = ["dep:indicatif"]
 gif = ["dep:rsmpeg", "dep:zip"]

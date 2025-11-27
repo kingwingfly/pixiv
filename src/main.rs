@@ -1,10 +1,11 @@
-use std::thread::available_parallelism;
+use std::{sync::LazyLock, thread::available_parallelism};
 
 use anyhow::{Result, anyhow};
 use api_req::{ApiCaller, Method, Payload, header};
 use clap::Parser;
 use dotenv::dotenv;
 use futures::StreamExt;
+use indicatif::{MultiProgress, ProgressBar, ProgressStyle};
 use serde::{Deserialize, Serialize};
 use tokio::{fs, io::AsyncWriteExt};
 use url::Url;
@@ -26,7 +27,7 @@ use rsmpeg::{
     error::RsmpegError,
     ffi::{
         AV_CODEC_ID_H264, AV_CODEC_ID_MJPEG, AV_PIX_FMT_YUV420P, AV_PIX_FMT_YUVJ444P,
-        AV_TIME_BASE_Q, SWS_BICUBIC, av_new_packet,
+        AV_TIME_BASE_Q, SWS_BICUBIC, av_log_set_callback, av_new_packet,
     },
     swscale::SwsContext,
 };
@@ -35,6 +36,8 @@ use zip::ZipArchive;
 
 #[cfg(feature = "gif")]
 const PIXIV_GIF_TIME_BASE: i32 = 600;
+
+static PROGRESS_BARS: LazyLock<MultiProgress> = LazyLock::new(MultiProgress::new);
 
 #[derive(Debug, Parser)]
 #[clap(version)]
@@ -57,6 +60,22 @@ async fn main() -> Result<()> {
         ids,
     } = Cli::parse();
 
+    #[cfg(feature = "gif")]
+    unsafe {
+        av_log_set_callback(None);
+    }
+
+    let bar = PROGRESS_BARS.add(
+        ProgressBar::new(ids.len() as u64)
+            .with_prefix("Total")
+            .with_style(
+                ProgressStyle::default_bar()
+                    .template("{spinner} {prefix:10} {wide_bar:.green} {pos:>4}/{len:>4}")
+                    .unwrap()
+                    .progress_chars("## "),
+            ),
+    );
+
     let mut tasks = futures::stream::iter(ids)
         .map(|id| async move {
             download(
@@ -70,10 +89,12 @@ async fn main() -> Result<()> {
         .buffer_unordered(available_parallelism().map(|num| num.get()).unwrap_or(8));
 
     while let Some(res) = tasks.next().await {
+        bar.inc(1);
         if let Err(e) = res {
-            eprintln!("{e}");
+            bar.abandon_with_message(e.to_string());
         }
     }
+    bar.finish();
 
     Ok(())
 }
@@ -192,22 +213,38 @@ async fn download(id: isize, #[cfg(feature = "gif")] repeat: usize) -> Result<()
         0 => download_illusts(id).await?,
         #[cfg(feature = "gif")]
         2 => download_ugoira(id, resp.body.width, resp.body.height, repeat).await?,
-        _ => unreachable!(),
+        t => eprintln!("unimplemented illust type {t}"),
     }
 
     Ok(())
 }
+
 async fn download_illusts(id: isize) -> Result<()> {
     let payload = IllustPageReq { id };
     let resp: IllustPageResp = PixivApi::request(payload).await?;
+
+    let bar = PROGRESS_BARS.add(
+        ProgressBar::new(resp.illusts.len() as u64)
+            .with_prefix(format!("{}", id))
+            .with_style(
+                ProgressStyle::default_bar()
+                    .template("{spinner} {prefix:10} {wide_bar} {pos:>4}/{len:>4}")
+                    .unwrap()
+                    .progress_chars("## "),
+            ),
+    );
+
     let mut tasks = futures::stream::iter(resp.illusts)
         .map(|illust| download_illust(illust.urls))
         .buffer_unordered(available_parallelism().map(|num| num.get()).unwrap_or(8));
     while let Some(res) = tasks.next().await {
         if let Err(e) = res {
-            eprintln!("{e}");
+            bar.println(e.to_string());
         }
+        bar.inc(1);
     }
+
+    bar.finish();
     Ok(())
 }
 
@@ -216,14 +253,37 @@ async fn download_illust(urls: IllustUrls) -> Result<()> {
 
     let file_name = url.path_segments().unwrap().next_back().unwrap();
     let mut resp = PixivApi::client().get(url.as_ref()).send().await?;
-    let mut f = fs::File::create(file_name).await?;
+
     if resp.status() != 200 {
         return Err(anyhow!("Failed with status code: {}", resp.status()));
     }
+
+    let bar = if let Some(len) = resp.content_length() {
+        PROGRESS_BARS.add(
+            ProgressBar::new(len)
+                .with_prefix(file_name.to_string())
+                .with_style(
+                    ProgressStyle::default_bar()
+                        .template(
+                            "{spinner:.green} [{elapsed_precise}] [{wide_bar:.cyan/blue}] {bytes:>10}/{total_bytes:>10} ({eta:^5})",
+                        )
+                        .unwrap()
+                        .progress_chars("## "),
+                ),
+        )
+    } else {
+        PROGRESS_BARS.add(ProgressBar::no_length())
+    };
+
+    let mut f = fs::File::create(file_name).await?;
     while let Some(chunk) = resp.chunk().await? {
         f.write_all(&chunk).await?;
+        bar.inc(chunk.len() as u64);
     }
     f.flush().await?;
+
+    bar.finish();
+
     Ok(())
 }
 
@@ -241,14 +301,34 @@ async fn download_ugoira(id: isize, width: i32, height: i32, repeat: usize) -> R
 
     let file_name = PathBuf::from(url.path_segments().unwrap().next_back().unwrap());
     let mut resp = PixivApi::client().get(url.as_ref()).send().await?;
-    let mut f = fs::File::create(&file_name).await?;
+
     if resp.status() != 200 {
         return Err(anyhow!("Failed with status code: {}", resp.status()));
     }
+
+    let bar = if let Some(len) = resp.content_length() {
+        PROGRESS_BARS.add(ProgressBar::new(len)
+            .with_prefix(file_name.to_string_lossy().to_string())
+            .with_style(
+                ProgressStyle::default_bar()
+                    .template(
+                        "{spinner:.green} [{elapsed_precise}] [{wide_bar:.cyan/blue}] {bytes:>10}/{total_bytes:>10} ({eta:^5})",
+                    )
+                    .unwrap()
+                    .progress_chars("## "),
+            ),)
+    } else {
+        PROGRESS_BARS.add(ProgressBar::no_length())
+    };
+
+    let mut f = fs::File::create(&file_name).await?;
     while let Some(chunk) = resp.chunk().await? {
         f.write_all(&chunk).await?;
+        bar.inc(chunk.len() as u64);
     }
     f.flush().await?;
+
+    bar.finish();
 
     tokio::task::spawn_blocking({
         let file_name = file_name.clone();
@@ -328,6 +408,16 @@ fn merge_ugoira(
     }
 
     let mut za = ZipArchive::new(BufReader::new(std::fs::File::open(zip_file)?))?;
+    let bar = PROGRESS_BARS.add(
+        ProgressBar::new((delays.len() * repeat) as u64)
+            .with_prefix("Muxing")
+            .with_style(
+                ProgressStyle::default_bar()
+                    .template("{spinner} {prefix:10} {wide_bar} {pos:>4}/{len:>4}")
+                    .unwrap()
+                    .progress_chars("## "),
+            ),
+    );
 
     for UgoiraMetaRespFrame { file, delay } in delays.iter().collect::<Vec<_>>().repeat(repeat) {
         let mut file = BufReader::new(za.by_name(file)?);
@@ -372,7 +462,9 @@ fn merge_ugoira(
         }
 
         v_frame.set_pts(v_frame.pts + delay);
+        bar.inc(1);
     }
+    bar.finish();
 
     encoder.send_frame(None)?;
     loop {
