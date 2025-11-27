@@ -10,6 +10,7 @@ PIXIV_COOKIE=
 ## deps
 
 - ffmpeg 8.0 dynamic library (only `gif` feature enabled)
+- pkgconf (only `gif` feature enabled)
 
 ## install
 
