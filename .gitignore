@@ -6,3 +6,4 @@
 *.gif
 *.zip
 .env
+.DS_Store
