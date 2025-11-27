@@ -1,0 +1,8 @@
+/target
+*.jpeg
+*.jpg
+*.png
+*.mp4
+*.gif
+*.zip
+.env
