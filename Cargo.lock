@@ -86,25 +86,23 @@ checksum = "a23eb6b1614318a8071c9b2521f36b424b2c83db5eb3a0fead4a6c0809af6e61"
 
 [[package]]
 name = "api_req"
-version = "0.4.4"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fc13118ab0711c50c09f370626eefc0e990e3cd469fc40d15d54f81abbb40016"
+checksum = "94ceca060d04e69c092d1bc0e2f349918c615310de91ff2450c9f58c2948bf47"
 dependencies = [
  "api_req_derive",
- "dotenv",
  "pin-project",
  "reqwest",
  "serde",
  "serde_json",
  "serde_urlencoded",
- "tracing",
 ]
 
 [[package]]
 name = "api_req_derive"
-version = "0.4.4"
+version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "26a1c13bd2d282966d742213a971264e7899dc55262fdf3e65bae458fc934943"
+checksum = "af12d606b60839200bd85d90414c664ed7bfe786e4902e2aef7bb089d1231820"
 dependencies = [
  "quote",
  "regex",
@@ -1955,19 +1953,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "784e0ac535deb450455cbfa28a6f0df145ea1bb7ae51b821cf5e7927fdcfbdd0"
 dependencies = [
  "pin-project-lite",
- "tracing-attributes",
  "tracing-core",
-]
-
-[[package]]
-name = "tracing-attributes"
-version = "0.1.31"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7490cfa5ec963746568740651ac6781f701c9c5ea257c58e057f3ba8cf69e8da"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn",
 ]
 
 [[package]]

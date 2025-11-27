@@ -50,6 +50,7 @@ struct Cli {
 #[tokio::main]
 async fn main() -> Result<()> {
     dotenv().ok();
+
     let Cli {
         #[cfg(feature = "gif")]
         repeat,
@@ -80,13 +81,13 @@ async fn main() -> Result<()> {
 #[derive(Debug, ApiCaller)]
 #[api_req(
     base_url = "https://www.pixiv.net",
-    default_headers = (
+    default_headers = [
         (header::USER_AGENT, "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.2 Safari/605.1.15"),
         (header::REFERER, "https://www.pixiv.net"),
-    ),
-    default_headers_env = (
+    ],
+    default_headers_env_or_omit = [
         (header::COOKIE, "PIXIV_COOKIE"),
-    )
+    ]
 )]
 struct PixivApi;
 
@@ -94,9 +95,9 @@ struct PixivApi;
 #[api_req(
     path = "/ajax/illust/{id}",
     method = Method::GET,
-    headers = (
+    headers = [
         (header::REFERER, "https://www.pixiv.net/artworks/{id}"),
-    )
+    ]
 )]
 struct IllustDetailReq {
     #[serde(skip)]
@@ -122,9 +123,9 @@ struct IllustDetailRespBody {
 #[api_req(
     path = "/ajax/illust/{id}/pages",
     method = Method::GET,
-    headers = (
+    headers = [
         (header::REFERER, "https://www.pixiv.net/artworks/{id}"),
-    )
+    ]
 )]
 struct IllustPageReq {
     #[serde(skip)]
@@ -152,9 +153,9 @@ struct IllustUrls {
 #[api_req(
     path = "/ajax/illust/{id}/ugoira_meta",
     method = Method::GET,
-    headers = (
+    headers = [
         (header::REFERER, "https://www.pixiv.net/artworks/{id}"),
-    )
+    ]
 )]
 struct UgoiraMetaReq {
     #[serde(skip)]
